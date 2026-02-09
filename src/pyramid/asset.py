@@ -1,5 +1,5 @@
+from importlib.resources import files
 import os
-import pkg_resources
 
 from pyramid.path import package_name, package_path
 
@@ -40,4 +40,4 @@ def abspath_from_asset_spec(spec, pname='__main__'):
     pname, filename = resolve_asset_spec(spec, pname)
     if pname is None:
         return filename
-    return pkg_resources.resource_filename(pname, filename)
+    return str(files(pname).joinpath(filename))
