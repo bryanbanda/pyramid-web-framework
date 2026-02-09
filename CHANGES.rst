@@ -34,6 +34,12 @@ Features
 - Replace usage of ``pkg_resources`` in ``pdistreport`` and ``pshell`` CLI
   commands. See https://github.com/Pylons/pyramid/pull/3749
 
+- Replace all remaining usage of ``pkg_resources`` with
+  ``importlib.metadata`` and ``importlib.resources``. This removes the
+  runtime dependency on ``setuptools``. Affected modules:
+  ``pyramid.path``, ``pyramid.asset``, ``pyramid.static``,
+  ``pyramid.config.assets``, and ``docs/conf.py``.
+
 Bug Fixes
 ---------
 

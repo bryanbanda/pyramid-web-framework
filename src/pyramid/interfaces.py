@@ -1077,7 +1077,7 @@ class IPEP302Loader(Interface):
 
 
 class IPackageOverrides(IPEP302Loader):
-    """Utility for pkg_resources overrides"""
+    """Utility for asset overrides"""
 
 
 # VH_ROOT_KEY is an interface; its imported from other packages (e.g.

@@ -48,16 +48,16 @@ Glossary
      builds on Python's ``distutils`` to provide easier building,
      distribution, and installation of libraries and applications.
 
-   pkg_resources
-     A module which ships with :term:`Setuptools` that
-     provides an API for addressing "asset files" within a Python
-     :term:`package`.  Asset files are static files, template files, etc;
-     basically anything non-Python-source that lives in a Python package can
-     be considered a asset file.
-     
+   importlib.resources
+     A module in the Python standard library that provides an API for
+     accessing "asset files" within a Python :term:`package`.  Asset files
+     are static files, template files, etc; basically anything
+     non-Python-source that lives in a Python package can be considered an
+     asset file.  Pyramid uses this module internally for asset resolution.
+
      .. seealso::
-         
-         See also `Package Discovery and Resource Access using pkg_resources <https://setuptools.readthedocs.io/en/latest/pkg_resources.html>`_.
+
+         See also `importlib.resources <https://docs.python.org/3/library/importlib.resources.html>`_.
 
    asset
      Any file contained within a Python :term:`package` which is *not*
