@@ -1,8 +1,8 @@
 import functools
 from importlib import import_module
 from importlib.machinery import SOURCE_SUFFIXES
+from importlib.resources import as_file, files
 import os
-import pkg_resources
 import sys
 from zope.interface import implementer
 
@@ -70,10 +70,10 @@ def package_path(package):
     # the result
     prefix = getattr(package, '__abspath__', None)
     if prefix is None:
-        prefix = pkg_resources.resource_filename(package.__name__, '')
-        # pkg_resources doesn't care whether we feed it a package
-        # name or a module name within the package, the result
-        # will be the same: a directory name to the package itself
+        prefix = str(files(package.__name__).joinpath(''))
+        # strip any trailing separator so callers get a clean directory
+        # path like before
+        prefix = prefix.rstrip(os.sep)
         try:
             package.__abspath__ = prefix
         except Exception:
@@ -400,31 +400,31 @@ class DottedNameResolver(Resolver):
 
 @implementer(IAssetDescriptor)
 class PkgResourcesAssetDescriptor:
-    pkg_resources = pkg_resources
-
     def __init__(self, pkg_name, path):
         self.pkg_name = pkg_name
         self.path = path
+
+    def _resource(self):
+        return files(self.pkg_name).joinpath(self.path)
 
     def absspec(self):
         return f'{self.pkg_name}:{self.path}'
 
     def abspath(self):
-        return os.path.abspath(
-            self.pkg_resources.resource_filename(self.pkg_name, self.path)
-        )
+        return os.path.abspath(str(self._resource()))
 
     def stream(self):
-        return self.pkg_resources.resource_stream(self.pkg_name, self.path)
+        return self._resource().open('rb')
 
     def isdir(self):
-        return self.pkg_resources.resource_isdir(self.pkg_name, self.path)
+        return self._resource().is_dir()
 
     def listdir(self):
-        return self.pkg_resources.resource_listdir(self.pkg_name, self.path)
+        return [item.name for item in self._resource().iterdir()]
 
     def exists(self):
-        return self.pkg_resources.resource_exists(self.pkg_name, self.path)
+        resource = self._resource()
+        return resource.is_file() or resource.is_dir()
 
 
 @implementer(IAssetDescriptor)

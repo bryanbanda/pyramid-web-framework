@@ -338,34 +338,30 @@ class TestPkgResourcesAssetDescriptor(unittest.TestCase):
 
     def test_stream(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_stream = lambda x, y: f'{x}:{y}'
         s = inst.stream()
-        self.assertEqual(s, '{}:{}'.format('tests', 'test_asset.py'))
+        self.assertTrue(hasattr(s, 'read'))
+        s.close()
 
     def test_isdir(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_isdir = lambda x, y: f'{x}:{y}'
-        self.assertEqual(
-            inst.isdir(), '{}:{}'.format('tests', 'test_asset.py')
-        )
+        self.assertFalse(inst.isdir())
+
+    def test_isdir_true(self):
+        inst = self._getTargetClass()('tests', '')
+        self.assertTrue(inst.isdir())
 
     def test_listdir(self):
-        inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_listdir = lambda x, y: f'{x}:{y}'
-        self.assertEqual(
-            inst.listdir(), '{}:{}'.format('tests', 'test_asset.py')
-        )
+        inst = self._getTargetClass()('tests', '')
+        result = inst.listdir()
+        self.assertIn('test_asset.py', result)
 
     def test_exists(self):
         inst = self._makeOne()
-        inst.pkg_resources = DummyPkgResource()
-        inst.pkg_resources.resource_exists = lambda x, y: f'{x}:{y}'
-        self.assertEqual(
-            inst.exists(), '{}:{}'.format('tests', 'test_asset.py')
-        )
+        self.assertTrue(inst.exists())
+
+    def test_exists_false(self):
+        inst = self._getTargetClass()('tests', 'nonexistent_file.xyz')
+        self.assertFalse(inst.exists())
 
 
 class TestFSAssetDescriptor(unittest.TestCase):
@@ -637,10 +633,6 @@ class TestDottedNameResolver(unittest.TestCase):
     def test_ctor_None(self):
         typ = self._makeOne(None)
         self.assertEqual(typ.package, None)
-
-
-class DummyPkgResource:
-    pass
 
 
 class DummyPackageOrModule:
