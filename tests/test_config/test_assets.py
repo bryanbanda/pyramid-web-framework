@@ -526,13 +526,11 @@ class TestPackageOverrides(unittest.TestCase):
 
         return PackageOverrides
 
-    def _makeOne(self, package=None, pkg_resources=None):
+    def _makeOne(self, package=None):
         if package is None:
             package = DummyPackage('package')
         klass = self._getTargetClass()
-        if pkg_resources is None:
-            pkg_resources = DummyPkgResources()
-        return klass(package, pkg_resources=pkg_resources)
+        return klass(package)
 
     def test_class_conforms_to_IPackageOverrides(self):
         from zope.interface.verify import verifyClass
@@ -579,16 +577,6 @@ class TestPackageOverrides(unittest.TestCase):
         package = DummyPackage('package')
         po = self._makeOne(package)
         self.assertEqual(package.__loader__, po)
-
-    def test_ctor_registers_loader_type(self):
-        from pyramid.config.assets import OverrideProvider
-
-        dummy_pkg_resources = DummyPkgResources()
-        package = DummyPackage('package')
-        po = self._makeOne(package, dummy_pkg_resources)
-        self.assertEqual(
-            dummy_pkg_resources.registered, [(po.__class__, OverrideProvider)]
-        )
 
     def test_ctor_sets_local_state(self):
         package = DummyPackage('package')
@@ -999,14 +987,6 @@ class DummyPackageOverrides:
 
     def insert(self, path, source):
         self.inserted.append((path, source))
-
-
-class DummyPkgResources:
-    def __init__(self):
-        self.registered = []
-
-    def register_loader_type(self, typ, inst):
-        self.registered.append((typ, inst))
 
 
 class DummyPackage:

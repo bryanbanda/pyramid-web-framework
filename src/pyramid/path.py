@@ -404,6 +404,16 @@ class PkgResourcesAssetDescriptor:
         self.pkg_name = pkg_name
         self.path = path
 
+    def _get_overrides(self):
+        # deferred import to avoid circular dependency:
+        # path -> threadlocal -> registry -> path
+        from pyramid.threadlocal import get_current_registry
+
+        from pyramid.interfaces import IPackageOverrides
+
+        reg = get_current_registry()
+        return reg.queryUtility(IPackageOverrides, name=self.pkg_name)
+
     def _resource(self):
         return files(self.pkg_name).joinpath(self.path)
 
@@ -411,18 +421,43 @@ class PkgResourcesAssetDescriptor:
         return f'{self.pkg_name}:{self.path}'
 
     def abspath(self):
+        overrides = self._get_overrides()
+        if overrides is not None:
+            filename = overrides.get_filename(self.path)
+            if filename is not None:
+                return os.path.abspath(filename)
         return os.path.abspath(str(self._resource()))
 
     def stream(self):
+        overrides = self._get_overrides()
+        if overrides is not None:
+            stream = overrides.get_stream(self.path)
+            if stream is not None:
+                return stream
         return self._resource().open('rb')
 
     def isdir(self):
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.isdir(self.path)
+            if result is not None:
+                return result
         return self._resource().is_dir()
 
     def listdir(self):
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.listdir(self.path)
+            if result is not None:
+                return result
         return [item.name for item in self._resource().iterdir()]
 
     def exists(self):
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.has_resource(self.path)
+            if result is not None:
+                return result
         resource = self._resource()
         return resource.is_file() or resource.is_dir()
 
