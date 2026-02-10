@@ -3,14 +3,49 @@ import json
 import mimetypes
 import os
 from os.path import exists, getmtime, getsize, isdir, join, normcase, normpath
-from pkg_resources import resource_exists, resource_filename, resource_isdir
+from importlib.resources import files as _resource_files
 import warnings
 
 from pyramid.asset import abspath_from_asset_spec, resolve_asset_spec
 from pyramid.httpexceptions import HTTPMovedPermanently, HTTPNotFound
+from pyramid.interfaces import IPackageOverrides
 from pyramid.path import caller_package
 from pyramid.response import FileResponse, _guess_type
+from pyramid.threadlocal import get_current_registry
 from pyramid.traversal import traversal_path_info
+
+
+def _get_overrides(pkg_name):
+    reg = get_current_registry()
+    return reg.queryUtility(IPackageOverrides, name=pkg_name)
+
+
+def _resource_isdir(pkg_name, resource_name):
+    overrides = _get_overrides(pkg_name)
+    if overrides is not None:
+        result = overrides.isdir(resource_name)
+        if result is not None:
+            return result
+    return _resource_files(pkg_name).joinpath(resource_name).is_dir()
+
+
+def _resource_exists(pkg_name, resource_name):
+    overrides = _get_overrides(pkg_name)
+    if overrides is not None:
+        result = overrides.has_resource(resource_name)
+        if result is not None:
+            return result
+    t = _resource_files(pkg_name).joinpath(resource_name)
+    return t.is_file() or t.is_dir()
+
+
+def _resource_filename(pkg_name, resource_name):
+    overrides = _get_overrides(pkg_name)
+    if overrides is not None:
+        result = overrides.get_filename(resource_name)
+        if result is not None:
+            return result
+    return str(_resource_files(pkg_name).joinpath(resource_name))
 
 
 class static_view:
@@ -153,7 +188,7 @@ class static_view:
         # normalize asset spec or fs path into resource_path
         if self.package_name:  # package resource
             resource_path = '{}/{}'.format(self.docroot.rstrip('/'), path)
-            if resource_isdir(self.package_name, resource_path):
+            if _resource_isdir(self.package_name, resource_path):
                 if not request.path_url.endswith('/'):
                     raise self.add_slash_redirect(request)
                 resource_path = '{}/{}'.format(
@@ -178,8 +213,8 @@ class static_view:
 
         """
         if self.package_name:
-            if resource_exists(self.package_name, name):
-                return resource_filename(self.package_name, name)
+            if _resource_exists(self.package_name, name):
+                return _resource_filename(self.package_name, name)
 
         elif exists(name):
             return name

@@ -1,5 +1,5 @@
 import os
-import pkg_resources
+from importlib.resources import files as _resource_files
 import sys
 from zope.interface import implementer
 
@@ -9,51 +9,44 @@ from pyramid.interfaces import PHASE1_CONFIG, IPackageOverrides
 from pyramid.threadlocal import get_current_registry
 
 
-class OverrideProvider(pkg_resources.DefaultProvider):
+class OverrideProvider:
     def __init__(self, module):
-        pkg_resources.DefaultProvider.__init__(self, module)
+        self.module = module
         self.module_name = module.__name__
 
     def _get_overrides(self):
         reg = get_current_registry()
-        overrides = reg.queryUtility(IPackageOverrides, self.module_name)
-        return overrides
+        return reg.queryUtility(IPackageOverrides, self.module_name)
+
+    def _resolve_resource_path(self, resource_name):
+        t = _resource_files(self.module_name)
+        if resource_name:
+            t = t.joinpath(resource_name)
+        return t
 
     def get_resource_filename(self, manager, resource_name):
-        """Return a true filesystem path for resource_name,
-        co-ordinating the extraction with manager, if the resource
-        must be unpacked to the filesystem.
-        """
         overrides = self._get_overrides()
         if overrides is not None:
             filename = overrides.get_filename(resource_name)
             if filename is not None:
                 return filename
-        return pkg_resources.DefaultProvider.get_resource_filename(
-            self, manager, resource_name
-        )
+        return str(self._resolve_resource_path(resource_name))
 
     def get_resource_stream(self, manager, resource_name):
-        """Return a readable file-like object for resource_name."""
         overrides = self._get_overrides()
         if overrides is not None:
             stream = overrides.get_stream(resource_name)
             if stream is not None:
                 return stream
-        return pkg_resources.DefaultProvider.get_resource_stream(
-            self, manager, resource_name
-        )
+        return self._resolve_resource_path(resource_name).open('rb')
 
     def get_resource_string(self, manager, resource_name):
-        """Return a string containing the contents of resource_name."""
         overrides = self._get_overrides()
         if overrides is not None:
             string = overrides.get_string(resource_name)
             if string is not None:
                 return string
-        return pkg_resources.DefaultProvider.get_resource_string(
-            self, manager, resource_name
-        )
+        return self._resolve_resource_path(resource_name).read_bytes()
 
     def has_resource(self, resource_name):
         overrides = self._get_overrides()
@@ -61,7 +54,8 @@ class OverrideProvider(pkg_resources.DefaultProvider):
             result = overrides.has_resource(resource_name)
             if result is not None:
                 return result
-        return pkg_resources.DefaultProvider.has_resource(self, resource_name)
+        t = self._resolve_resource_path(resource_name)
+        return t.is_file() or t.is_dir()
 
     def resource_isdir(self, resource_name):
         overrides = self._get_overrides()
@@ -69,9 +63,7 @@ class OverrideProvider(pkg_resources.DefaultProvider):
             result = overrides.isdir(resource_name)
             if result is not None:
                 return result
-        return pkg_resources.DefaultProvider.resource_isdir(
-            self, resource_name
-        )
+        return self._resolve_resource_path(resource_name).is_dir()
 
     def resource_listdir(self, resource_name):
         overrides = self._get_overrides()
@@ -79,32 +71,23 @@ class OverrideProvider(pkg_resources.DefaultProvider):
             result = overrides.listdir(resource_name)
             if result is not None:
                 return result
-        return pkg_resources.DefaultProvider.resource_listdir(
-            self, resource_name
-        )
+        return [r.name for r in self._resolve_resource_path(resource_name).iterdir()]
 
 
 @implementer(IPackageOverrides)
 class PackageOverrides:
     # pkg_resources arg in kw args below for testing
-    def __init__(self, package, pkg_resources=pkg_resources):
+    def __init__(self, package, pkg_resources=None):
         loader = self._real_loader = getattr(package, '__loader__', None)
         if isinstance(loader, self.__class__):
             self._real_loader = None
-        # We register ourselves as a __loader__ *only* to support the
-        # setuptools _find_adapter adapter lookup; this class doesn't
-        # actually support the PEP 302 loader "API".  This is
-        # excusable due to the following statement in the spec:
-        # ... Loader objects are not
-        # required to offer any useful functionality (any such functionality,
-        # such as the zipimport get_data() method mentioned above, is
-        # optional)...
-        # A __loader__ attribute is basically metadata, and setuptools
-        # uses it as such.
         package.__loader__ = self
-        # we call register_loader_type for every instantiation of this
-        # class; that's OK, it's idempotent to do it more than once.
-        pkg_resources.register_loader_type(self.__class__, OverrideProvider)
+        if pkg_resources is not None and hasattr(
+            pkg_resources, 'register_loader_type'
+        ):
+            pkg_resources.register_loader_type(
+                self.__class__, OverrideProvider
+            )
         self.overrides = []
         self.overridden_package_name = package.__name__
 
@@ -223,35 +206,37 @@ class PackageAssetSource:
     def get_path(self, resource_name):
         return f'{self.prefix}{resource_name}'
 
-    def get_filename(self, resource_name):
+    def _resolve_resource_path(self, resource_name):
         path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
-            return pkg_resources.resource_filename(self.pkg_name, path)
+        return _resource_files(self.pkg_name).joinpath(path)
+
+    def _exists(self, resource_name):
+        t = self._resolve_resource_path(resource_name)
+        return t.is_file() or t.is_dir()
+
+    def get_filename(self, resource_name):
+        if self._exists(resource_name):
+            return str(self._resolve_resource_path(resource_name))
 
     def get_stream(self, resource_name):
-        path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
-            return pkg_resources.resource_stream(self.pkg_name, path)
+        if self._exists(resource_name):
+            return self._resolve_resource_path(resource_name).open('rb')
 
     def get_string(self, resource_name):
-        path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
-            return pkg_resources.resource_string(self.pkg_name, path)
+        if self._exists(resource_name):
+            return self._resolve_resource_path(resource_name).read_bytes()
 
     def exists(self, resource_name):
-        path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
+        if self._exists(resource_name):
             return True
 
     def isdir(self, resource_name):
-        path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
-            return pkg_resources.resource_isdir(self.pkg_name, path)
+        if self._exists(resource_name):
+            return self._resolve_resource_path(resource_name).is_dir()
 
     def listdir(self, resource_name):
-        path = self.get_path(resource_name)
-        if pkg_resources.resource_exists(self.pkg_name, path):
-            return pkg_resources.resource_listdir(self.pkg_name, path)
+        if self._exists(resource_name):
+            return [r.name for r in self._resolve_resource_path(resource_name).iterdir()]
 
 
 class FSAssetSource:

@@ -2,11 +2,11 @@ import functools
 from importlib import import_module
 from importlib.machinery import SOURCE_SUFFIXES
 import os
-import pkg_resources
+from importlib.resources import files as _resource_files
 import sys
 from zope.interface import implementer
 
-from pyramid.interfaces import IAssetDescriptor
+from pyramid.interfaces import IAssetDescriptor, IPackageOverrides
 
 init_names = ['__init__%s' % x for x in SOURCE_SUFFIXES]
 
@@ -70,10 +70,7 @@ def package_path(package):
     # the result
     prefix = getattr(package, '__abspath__', None)
     if prefix is None:
-        prefix = pkg_resources.resource_filename(package.__name__, '')
-        # pkg_resources doesn't care whether we feed it a package
-        # name or a module name within the package, the result
-        # will be the same: a directory name to the package itself
+        prefix = str(_resource_files(package.__name__))
         try:
             package.__abspath__ = prefix
         except Exception:
@@ -400,31 +397,62 @@ class DottedNameResolver(Resolver):
 
 @implementer(IAssetDescriptor)
 class PkgResourcesAssetDescriptor:
-    pkg_resources = pkg_resources
-
     def __init__(self, pkg_name, path):
         self.pkg_name = pkg_name
         self.path = path
+
+    def _get_overrides(self):
+        from pyramid.threadlocal import get_current_registry
+
+        reg = get_current_registry()
+        return reg.queryUtility(IPackageOverrides, name=self.pkg_name)
+
+    def _resolve_resource_path(self):
+        return _resource_files(self.pkg_name).joinpath(self.path)
 
     def absspec(self):
         return f'{self.pkg_name}:{self.path}'
 
     def abspath(self):
-        return os.path.abspath(
-            self.pkg_resources.resource_filename(self.pkg_name, self.path)
-        )
+        overrides = self._get_overrides()
+        if overrides is not None:
+            filename = overrides.get_filename(self.path)
+            if filename is not None:
+                return os.path.abspath(filename)
+        return os.path.abspath(str(self._resolve_resource_path()))
 
     def stream(self):
-        return self.pkg_resources.resource_stream(self.pkg_name, self.path)
+        overrides = self._get_overrides()
+        if overrides is not None:
+            stream = overrides.get_stream(self.path)
+            if stream is not None:
+                return stream
+        return self._resolve_resource_path().open('rb')
 
     def isdir(self):
-        return self.pkg_resources.resource_isdir(self.pkg_name, self.path)
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.isdir(self.path)
+            if result is not None:
+                return result
+        return self._resolve_resource_path().is_dir()
 
     def listdir(self):
-        return self.pkg_resources.resource_listdir(self.pkg_name, self.path)
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.listdir(self.path)
+            if result is not None:
+                return result
+        return [r.name for r in self._resolve_resource_path().iterdir()]
 
     def exists(self):
-        return self.pkg_resources.resource_exists(self.pkg_name, self.path)
+        overrides = self._get_overrides()
+        if overrides is not None:
+            result = overrides.has_resource(self.path)
+            if result is not None:
+                return result
+        t = self._resolve_resource_path()
+        return t.is_file() or t.is_dir()
 
 
 @implementer(IAssetDescriptor)

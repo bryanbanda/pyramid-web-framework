@@ -1,5 +1,5 @@
 import os
-import pkg_resources
+from importlib.resources import files as _resource_files
 
 from pyramid.path import package_name, package_path
 
@@ -40,4 +40,14 @@ def abspath_from_asset_spec(spec, pname='__main__'):
     pname, filename = resolve_asset_spec(spec, pname)
     if pname is None:
         return filename
-    return pkg_resources.resource_filename(pname, filename)
+    from pyramid.interfaces import IPackageOverrides
+    from pyramid.threadlocal import get_current_registry
+
+    overrides = get_current_registry().queryUtility(
+        IPackageOverrides, name=pname
+    )
+    if overrides is not None:
+        result = overrides.get_filename(filename)
+        if result is not None:
+            return result
+    return str(_resource_files(pname).joinpath(filename))

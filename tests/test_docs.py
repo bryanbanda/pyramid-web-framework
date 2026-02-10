@@ -14,14 +14,14 @@ if 0:
             import manuel.ignore
             import manuel.testing
             import os
-            import pkg_resources
+            import importlib.metadata
 
             m = manuel.ignore.Manuel()
             m += manuel.codeblock.Manuel()
             m += manuel.capture.Manuel()
             docs = []
 
-            egg_path = pkg_resources.get_distribution('pyramid').location
+            egg_path = str(importlib.metadata.distribution('pyramid')._path.parent)
             path = os.path.join(egg_path, 'docs')
             for root, dirs, files in os.walk(path):
                 for ignore in ('.svn', '.build', '.hg', '.git', 'CVS'):
